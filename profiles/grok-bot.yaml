@@ -1,0 +1,13 @@
+id: grok-bot
+displayName: Grok Bot
+packageName: ai.x.grok.bot
+mode: chat
+choiceIdAttribute: content-desc
+selectors:
+  messageList: id:ai.x.grok.bot:id/chat_list
+  messageText: id:ai.x.grok.bot:id/message_text
+  userBubble: id:ai.x.grok.bot:id/user_message
+  assistantBubble: id:ai.x.grok.bot:id/assistant_message
+  choiceButton: class:android.widget.Button
+  inputField: id:ai.x.grok.bot:id/input
+  sendButton: id:ai.x.grok.bot:id/send

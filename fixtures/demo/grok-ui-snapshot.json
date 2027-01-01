@@ -1,0 +1,29 @@
+{
+  "nodes": [
+    {
+      "resourceId": "ai.x.grok.bot:id/assistant_message",
+      "text": "Welcome! I can help you plan a kosher-friendly dinner party.",
+      "className": "android.widget.TextView"
+    },
+    {
+      "resourceId": "ai.x.grok.bot:id/assistant_message",
+      "text": "Here are two ideas that stay family-friendly.",
+      "className": "android.widget.TextView"
+    },
+    {
+      "className": "android.widget.Button",
+      "text": "Vegetarian menu",
+      "clickable": true
+    },
+    {
+      "className": "android.widget.Button",
+      "text": "Murder mystery theme",
+      "clickable": true
+    },
+    {
+      "resourceId": "ai.x.grok.bot:id/user_message",
+      "text": "Suggest appetizers",
+      "className": "android.widget.TextView"
+    }
+  ]
+}
