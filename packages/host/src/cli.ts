@@ -25,7 +25,7 @@ const dataDir = process.env.KOSHER_DATA_DIR ?? join(homedir(), '.local/share/kos
 /** Tells systemd not to restart: nothing will improve until a person acts. */
 const EXIT_NEEDS_SETUP = 78;
 
-const USAGE = `Usage: kosher-host <command>
+const USAGE = `Usage: kosher <command>
 
   start           run the host (default)
   set-pin         choose the parent PIN
@@ -84,10 +84,10 @@ async function start(): Promise<void> {
   const idleSeconds = numberFromEnv('KOSHER_STREAM_IDLE_SECONDS', 90, 15, 600);
   const store = demo ? StateStore.inMemory() : StateStore.open(dataDir);
   if (process.env.KOSHER_ADMIN_PIN || process.env.KOSHER_ADMIN_PIN_HASH) {
-    throw new SetupNeeded('KOSHER_ADMIN_PIN is no longer used. Remove it and run: kosher-host set-pin');
+    throw new SetupNeeded('KOSHER_ADMIN_PIN is no longer used. Remove it and run: kosher set-pin');
   }
   if (!demo && !store.data.pin) {
-    throw new SetupNeeded('No parent PIN is set. Run: kosher-host set-pin');
+    throw new SetupNeeded('No parent PIN is set. Run: kosher set-pin');
   }
 
   const profiles = await loadProfiles(join(repoRoot, 'profiles'));
@@ -131,7 +131,7 @@ async function start(): Promise<void> {
     await host.pins.set(pin);
     console.log(`Pairing code: ${host.pairing.create().code}   Parent PIN: ${pin}`);
   } else {
-    console.log('To add a phone, run: kosher-host pair');
+    console.log('To add a phone, run: kosher pair');
   }
 }
 
