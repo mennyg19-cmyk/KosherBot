@@ -388,7 +388,7 @@ Wants=network-online.target
 [Service]
 DynamicUser=yes
 LoadCredential=token:$ETC/cloudflared-token
-ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run --token-file %d/token
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file %d/token
 Restart=always
 RestartSec=5
 PrivateDevices=yes
