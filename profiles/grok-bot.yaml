@@ -2,12 +2,30 @@ id: grok-bot
 displayName: Grok Bot
 packageName: ai.x.grok.bot
 mode: chat
-choiceIdAttribute: content-desc
+
+# These ids are placeholders. Check them against the installed app version (docs/ADD_APP.md).
 selectors:
   messageList: id:ai.x.grok.bot:id/chat_list
-  messageText: id:ai.x.grok.bot:id/message_text
   userBubble: id:ai.x.grok.bot:id/user_message
   assistantBubble: id:ai.x.grok.bot:id/assistant_message
   choiceButton: class:android.widget.Button
   inputField: id:ai.x.grok.bot:id/input
   sendButton: id:ai.x.grok.bot:id/send
+
+# Screens the chat view cannot show. Each of these opens the live screen until it is gone.
+# `text` is matched against whole labels outside the chat messages, never against message text.
+# A screen inside the app that matches nothing and has no message box counts as unknown, which
+# also opens it. Other apps are not listed here, so they stay closed until a parent unlocks.
+screens:
+  - kind: permission
+    packages:
+      - com.android.permissioncontroller
+      - com.google.android.permissioncontroller
+  - kind: sign_in
+    packages: [com.google.android.gms]
+  - kind: sign_in
+    text: (sign|log) ?in( with .{1,30}| to .{1,30})?
+  - kind: vault
+    text: (unlock )?(the |your )?(vault|passwords|saved passwords)
+  - kind: approval
+    text: (approve|deny|allow|don.t allow|authorize|confirm)( this action)?\??

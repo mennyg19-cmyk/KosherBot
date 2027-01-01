@@ -1,38 +1,25 @@
-import { createHash } from 'node:crypto';
-import type { FilterLogEntry, FilterVerdict } from '@kosher-bot/shared';
-import type { FilterLayerResult } from '@kosher-bot/shared';
+import { randomBytes } from 'node:crypto';
+import type { FilterLayerResult, FilterLogEntry } from '@kosher-bot/shared';
 
-const MAX = 500;
+const MAX = 200;
 
+/** Records that something was blocked and by which layer. Never what it said. */
 export class FilterLog {
   private entries: FilterLogEntry[] = [];
 
-  append(
-    direction: 'inbound' | 'outbound',
-    verdict: FilterVerdict,
-    layers: FilterLayerResult[],
-    rawSnippet?: string,
-  ): void {
-    const snippet = redactSnippet(rawSnippet);
+  blocked(direction: 'inbound' | 'outbound', layers: FilterLayerResult[]): void {
+    const objecting = layers.filter((l) => l.verdict !== 'allow');
     this.entries.unshift({
-      id: createHash('sha256').update(`${Date.now()}-${this.entries.length}`).digest('hex').slice(0, 12),
+      id: randomBytes(6).toString('hex'),
       at: new Date().toISOString(),
       direction,
-      verdict,
-      layers: layers.map((l) => l.layer),
-      snippet,
+      verdict: objecting[0]?.verdict ?? 'block',
+      layers: objecting.map((l) => l.layer),
     });
-    if (this.entries.length > MAX) this.entries.length = MAX;
+    this.entries.length = Math.min(this.entries.length, MAX);
   }
 
   list(limit = 50): FilterLogEntry[] {
     return this.entries.slice(0, limit);
   }
-}
-
-function redactSnippet(text?: string): string | undefined {
-  if (!text) return undefined;
-  const t = text.replace(/\s+/g, ' ').trim();
-  if (t.length <= 40) return t;
-  return `${t.slice(0, 20)}…${t.slice(-10)}`;
 }

@@ -1,3 +1,5 @@
+# Any app, with no chat view. Nothing here can tell which screens need showing, so the live
+# screen opens only when a parent unlocks it.
 id: generic-stream
 displayName: Generic Android app (stream only)
 mode: stream-only
