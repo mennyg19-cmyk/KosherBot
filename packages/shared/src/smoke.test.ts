@@ -3,6 +3,6 @@ import { PROTOCOL_VERSION } from './protocol.js';
 
 describe('shared', () => {
   it('pins protocol version', () => {
-    expect(PROTOCOL_VERSION).toBe(1);
+    expect(PROTOCOL_VERSION).toBe(2);
   });
 });

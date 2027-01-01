@@ -12,13 +12,16 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run --dir src"
   },
   "dependencies": {
-    "@kosher-bot/shared": "*"
+    "@kosher-bot/shared": "*",
+    "onnxruntime-node": "1.31.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }

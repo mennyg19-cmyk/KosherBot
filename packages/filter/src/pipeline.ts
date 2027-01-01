@@ -1,110 +1,72 @@
-import type { FilterLayerResult, FilterVerdict } from '@kosher-bot/shared';
+import type { FilterLayerResult } from '@kosher-bot/shared';
 import { KeywordEngine, type KeywordRule } from './keyword-engine.js';
 import {
   LocalHeuristicModeration,
-  HttpModerationProvider,
   moderationToLayer,
   type ModerationProvider,
 } from './moderation.js';
+import { withTimeout } from './timeout.js';
+
+export const HIDDEN_TEXT = 'Hidden by Kosher Bot';
 
 export interface FilterPipelineOptions {
   keywords: KeywordRule[];
-  moderation?: ModerationProvider;
-  extraAiCheck?: ModerationProvider | null;
-  keywordTimeoutMs?: number;
-  moderationTimeoutMs?: number;
-  failClosed?: boolean;
+  /** Checks that run after the built-in ones, such as an HTTP moderation service. */
+  extraChecks?: ModerationProvider[];
+  timeoutMs?: number;
 }
 
 export interface TextFilterResult {
+  /** The original text when safe, otherwise a fixed placeholder. Never partly redacted text. */
   text: string;
   safe: boolean;
-  verdict: FilterVerdict;
   layers: FilterLayerResult[];
 }
 
 export class FilterPipeline {
   private engine = new KeywordEngine();
-  private moderation: ModerationProvider;
-  private extra: ModerationProvider | null;
-  private failClosed: boolean;
-  private modTimeout: number;
+  private checks: ModerationProvider[];
+  private timeoutMs: number;
 
   constructor(opts: FilterPipelineOptions) {
     this.engine.load(opts.keywords);
-    this.moderation =
-      opts.moderation ??
-      (process.env.KOSHER_MODERATION_URL && process.env.KOSHER_MODERATION_API_KEY
-        ? new HttpModerationProvider({
-            endpoint: process.env.KOSHER_MODERATION_URL,
-            apiKeyEnv: 'KOSHER_MODERATION_API_KEY',
-            timeoutMs: opts.moderationTimeoutMs ?? 4000,
-          })
-        : new LocalHeuristicModeration());
-    this.extra = opts.extraAiCheck ?? null;
-    this.failClosed = opts.failClosed !== false;
-    this.modTimeout = opts.moderationTimeoutMs ?? 4000;
+    this.checks = [new LocalHeuristicModeration(), ...(opts.extraChecks ?? [])];
+    this.timeoutMs = opts.timeoutMs ?? 4000;
   }
 
   updateKeywords(rules: KeywordRule[]): void {
     this.engine.load(rules);
   }
 
-  async filterText(text: string): Promise<TextFilterResult> {
+  /**
+   * Never rejects: an error or timeout in any layer is a block.
+   * Pass `localOnly` for text that may be a password, so that it stays on this machine.
+   */
+  async filterText(text: string, opts: { localOnly?: boolean } = {}): Promise<TextFilterResult> {
     const layers: FilterLayerResult[] = [];
-
-    const kwBlocked = this.engine.hasBlockingMatch(text);
-    layers.push({
-      layer: 'keywords',
-      verdict: kwBlocked ? 'block' : 'allow',
-    });
-
-    let working = kwBlocked ? this.engine.redact(text) : text;
-
-    const modOutcome = await this.moderation.check(working, AbortSignal.timeout(this.modTimeout));
-    layers.push(moderationToLayer(modOutcome, this.moderation.name));
-
-    if (this.extra) {
-      const extraOutcome = await this.extra.check(working, AbortSignal.timeout(this.modTimeout));
-      layers.push(moderationToLayer(extraOutcome, this.extra.name));
+    try {
+      layers.push({
+        layer: 'keywords',
+        verdict: this.engine.hasBlockingMatch(text) ? 'block' : 'allow',
+      });
+      for (const check of this.checks) {
+        if (layers.some((l) => l.verdict !== 'allow')) break;
+        if (opts.localOnly && check.remote) continue;
+        layers.push(await this.runCheck(check, text));
+      }
+    } catch {
+      layers.push({ layer: 'pipeline', verdict: 'block', detail: 'error' });
     }
+    const safe = layers.every((l) => l.verdict === 'allow');
+    return { text: safe ? text : HIDDEN_TEXT, safe, layers };
+  }
 
-    const blocked = layers.some(
-      (l) => l.verdict === 'block' || (this.failClosed && l.verdict === 'blur'),
-    );
-    const redacted = layers.some((l) => l.verdict === 'redact');
-
-    if (blocked) {
-      return {
-        text: '[Content hidden by Kosher Bot safety filter]',
-        safe: false,
-        verdict: 'block',
-        layers,
-      };
+  private async runCheck(check: ModerationProvider, text: string): Promise<FilterLayerResult> {
+    try {
+      const outcome = await withTimeout(this.timeoutMs, (signal) => check.check(text, signal));
+      return moderationToLayer(outcome, check.name);
+    } catch {
+      return { layer: check.name, verdict: 'block', detail: 'error' };
     }
-
-    if (redacted || kwBlocked) {
-      return { text: working, safe: true, verdict: 'redact', layers };
-    }
-
-    if (!modOutcome.safe && modOutcome.error && this.failClosed) {
-      return {
-        text: '[Content hidden — safety check unavailable]',
-        safe: false,
-        verdict: 'block',
-        layers,
-      };
-    }
-
-    if (!modOutcome.safe) {
-      return {
-        text: '[Content hidden by Kosher Bot safety filter]',
-        safe: false,
-        verdict: 'block',
-        layers,
-      };
-    }
-
-    return { text: working, safe: true, verdict: 'allow', layers };
   }
 }

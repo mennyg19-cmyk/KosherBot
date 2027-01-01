@@ -9,11 +9,15 @@
   ],
   "scripts": {
     "build": "npm run build -w @kosher-bot/shared && npm run build -w @kosher-bot/filter && npm run build -w @kosher-bot/host && npm run build -w @kosher-bot/pwa",
-    "test": "npm run test -w @kosher-bot/filter && npm run test -w @kosher-bot/host && npm run test -w @kosher-bot/shared",
+    "test": "npm run test -w @kosher-bot/shared && npm run test -w @kosher-bot/filter && npm run test -w @kosher-bot/host && npm run test -w @kosher-bot/pwa",
     "demo": "npm run start:demo -w @kosher-bot/host",
-    "lint": "npm run build"
+    "lint": "npm run build",
+    "fetch-models": "node scripts/fetch-models.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
+  },
+  "overrides": {
+    "glob": "^15.0.21"
   }
 }
