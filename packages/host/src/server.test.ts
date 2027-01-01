@@ -311,14 +311,36 @@ describe('chat filtering', () => {
     const { messages } = client.of('chat_state').at(-1)!;
     expect(messages[0]).toMatchObject({
       text: 'All good here',
-      // One bad label hides the group, since labels are also read together.
       choices: [
-        { label: 'Hidden', safe: false },
+        { label: 'Dinner', safe: true },
         { label: 'Hidden', safe: false },
       ],
     });
     expect(messages.slice(1).every((m) => m.blocked)).toBe(true);
     expect(JSON.stringify(client.messages)).not.toMatch(/m.rder|mystery|"text":"[fuck]"/i);
+  });
+
+  it('hides and refuses choices that only spell something bad together', async () => {
+    const { host, phone, connect } = await boot();
+    const { client } = await connect();
+    phone.chat(['Pick', 'f', 'u', 'murder', 'c', 'k']);
+    await client.next('chat_state', () => void host.relay.tick());
+    const { choices } = client.of('chat_state').at(-1)!.messages[0]!;
+    expect(choices!.map((c) => c.label)).toEqual(Array(5).fill('Hidden'));
+    const reply = await client.next('input_result', () =>
+      client.send({ type: 'client_input', input: { type: 'ui_choice', choiceId: choices![0]!.id } }),
+    );
+    expect(reply).toMatchObject({ reason: 'blocked_by_filter' });
+    expect(phone.taps).toEqual([]);
+  });
+
+  it('does not hide short messages because a neighbour was hidden', async () => {
+    const { host, phone, connect } = await boot();
+    const { client } = await connect();
+    phone.chat(['Hello'], ['murder'], ['See you soon']);
+    await client.next('chat_state', () => void host.relay.tick());
+    const { messages } = client.of('chat_state').at(-1)!;
+    expect(messages.map((m) => m.blocked)).toEqual([false, true, false]);
   });
 
   it('refuses to press a hidden choice and presses an allowed one', async () => {

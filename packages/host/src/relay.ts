@@ -201,11 +201,12 @@ export class Relay {
     return this.exclusive(async () => {
       const snapshot = await this.observe();
       if (!snapshot || this.opts.gate.screen !== 'chat') return 'not_on_chat_screen';
-      const choice = extractChat(this.profile, snapshot)
-        .flatMap((m) => m.choices)
-        .find((c) => c.id === choiceId);
-      if (!choice) return 'stale_screen';
-      if (!(await this.isSafe(choice.label))) return 'blocked_by_filter';
+      const message = extractChat(this.profile, snapshot).find((m) =>
+        m.choices.some((c) => c.id === choiceId),
+      );
+      const choice = message?.choices.find((c) => c.id === choiceId);
+      if (!message || !choice) return 'stale_screen';
+      if (!(await this.safeChoices(message)).has(choice)) return 'blocked_by_filter';
       await this.opts.bridge.tap(...centre(choice.bounds));
       return null;
     });
@@ -241,13 +242,12 @@ export class Relay {
     const spread = await this.spreadAcrossMessages(raw);
     for (const m of raw) {
       const safe = !spread.has(m) && (await this.isSafe(m.text));
-      const labelsTogether = await this.isSafe(m.choices.map((c) => c.label).join(' '));
-      const choices = await Promise.all(
-        m.choices.map(async (c) => {
-          const ok = labelsTogether && (await this.isSafe(c.label));
-          return { id: c.id, label: ok ? c.label : 'Hidden', safe: ok };
-        }),
-      );
+      const shown = await this.safeChoices(m);
+      const choices = m.choices.map((c) => ({
+        id: c.id,
+        label: shown.has(c) ? c.label : 'Hidden',
+        safe: shown.has(c),
+      }));
       messages.push({
         id: m.id,
         role: m.role,
@@ -264,6 +264,13 @@ export class Relay {
     this.broadcast(this.chat);
   }
 
+  /** Labels that are fine alone and also fine read one after another. */
+  private async safeChoices(m: RawMessage): Promise<Set<RawMessage['choices'][number]>> {
+    const alone = [];
+    for (const c of m.choices) if (await this.isSafe(c.label)) alone.push(c);
+    return new Set((await this.isSafe(alone.map((c) => c.label).join(' '))) ? alone : []);
+  }
+
   private async spreadAcrossMessages(raw: RawMessage[]): Promise<Set<RawMessage>> {
     const hidden = new Set<RawMessage>();
     let run: RawMessage[] = [];
@@ -274,8 +281,9 @@ export class Relay {
       run = [];
     };
     for (const m of raw) {
-      if (m.text.length <= SHORT_MESSAGE) run.push(m);
-      else await finish();
+      if (m.text.length > SHORT_MESSAGE) await finish();
+      // One that is hidden anyway must not take its harmless neighbours with it.
+      else if (await this.isSafe(m.text)) run.push(m);
     }
     await finish();
     return hidden;

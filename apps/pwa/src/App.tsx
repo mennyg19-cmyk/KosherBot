@@ -1,283 +1,165 @@
-import { useEffect, useState } from 'react';
-import type { ChatMessage } from '@kosher-bot/shared';
-import {
-  useHost,
-  getStoredToken,
-  pairWithCode,
-  storeToken,
-} from './useHost';
+import type { ClientMessage } from '@kosher-bot/shared';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChatView } from './ChatView';
+import { CloseIcon, MenuIcon, ScreenLockedIcon, ScreenOpenIcon } from './icons';
+import { PairView } from './PairView';
+import { ParentView } from './ParentView';
+import { ScreenView } from './ScreenView';
+import { clearToken, getToken, useHost } from './useHost';
 
-type Tab = 'chat' | 'stream' | 'admin';
+export type Send = (msg: ClientMessage) => void;
+type Page = 'chat' | 'screen' | 'parent';
 
 export function App() {
-  const token = getStoredToken();
-  const [paired, setPaired] = useState(!!token);
-  const [pairCode, setPairCode] = useState('');
-  const [tab, setTab] = useState<Tab>('chat');
-  const [draft, setDraft] = useState('');
-  const [adminPin, setAdminPin] = useState('');
-  const [blocklist, setBlocklist] = useState('');
-  const { state, send } = useHost(paired);
+  const [paired, setPaired] = useState(() => getToken() !== null);
+  const { view, send } = useHost(paired);
+  const [page, setPage] = useState<Page>('chat');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const unlocked = view.lock?.locked === false;
+  const canResume = view.lock?.canResume ?? false;
+  const messageCount = view.chat?.messages.length ?? 0;
 
   useEffect(() => {
-    if (tab === 'stream' && paired) {
-      send({ type: 'subscribe_stream', enabled: true });
-    }
-  }, [tab, paired, send]);
+    if (view.unpaired) setPaired(false);
+  }, [view.unpaired]);
 
-  const onPair = async () => {
-    try {
-      await pairWithCode(pairCode.trim(), 'iPhone');
-      setPaired(true);
-      location.reload();
-    } catch {
-      alert('Invalid pairing code. Check the code on your home PC.');
-    }
-  };
+  // The host decides when the live screen opens and shuts; the page just follows.
+  useEffect(() => {
+    if (unlocked) setPage('screen');
+    else if (!canResume) setPage((p) => (p === 'screen' ? 'chat' : p));
+  }, [unlocked, canResume]);
 
-  const onSend = () => {
-    const text = draft.trim();
-    if (!text) return;
-    send({
-      type: 'client_input',
-      sessionId: 'local',
-      input: { type: 'ui_text', text },
-    });
-    setDraft('');
-  };
+  useEffect(() => {
+    if (page === 'chat') setSeen(messageCount);
+  }, [page, messageCount]);
 
-  const onChoice = (choiceId: string) => {
-    send({
-      type: 'client_input',
-      sessionId: 'local',
-      input: { type: 'ui_choice', choiceId },
-    });
-  };
+  useEffect(() => {
+    if (!unlocked) return;
+    const visible = () => document.visibilityState === 'visible';
+    const update = () =>
+      send({ type: 'subscribe_stream', enabled: page === 'screen' && visible() });
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, [unlocked, page, send]);
 
   if (!paired) {
     return (
       <div className="app">
-        <header className="header">
-          <img src="/icon.svg" alt="" />
-          <div className="header-titles">
-            <h1>Kosher Bot</h1>
-            <p>for Grok Bot</p>
-          </div>
-        </header>
-        <PairingScreen pairCode={pairCode} setPairCode={setPairCode} onPair={onPair} />
+        <Header />
+        <PairView onPaired={() => setPaired(true)} />
       </div>
     );
   }
 
+  const go = (next: Page) => {
+    setPage(next);
+    setMenuOpen(false);
+  };
+  const attention = page !== 'screen' && (unlocked || canResume);
+  const unread = page !== 'chat' && messageCount > seen;
+
   return (
     <div className="app">
-      <header className="header">
-        <img src="/icon.svg" alt="" />
-        <div className="header-titles">
+      <Header
+        left={
+          <button
+            type="button"
+            className="round"
+            aria-label={attention || unread ? 'Menu, something needs you' : 'Menu'}
+            onClick={() => setMenuOpen(true)}
+          >
+            <MenuIcon />
+            {(attention || unread) && <span className="dot" />}
+          </button>
+        }
+        right={
+          page === 'chat' ? (
+            <button
+              type="button"
+              className="round"
+              aria-label={unlocked ? 'Live screen' : 'Live screen, locked'}
+              onClick={() => go('screen')}
+            >
+              {unlocked ? <ScreenOpenIcon /> : <ScreenLockedIcon />}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="round"
+              aria-label="Back to chat"
+              onClick={() => {
+                if (page === 'screen' && unlocked) send({ type: 'lock_stream' });
+                go('chat');
+              }}
+            >
+              <CloseIcon />
+            </button>
+          )
+        }
+      />
+      {!view.connected && <p className="banner">Connecting to your home PC…</p>}
+      {page === 'chat' && <ChatView view={view} send={send} onScreen={() => go('screen')} />}
+      {page === 'screen' && <ScreenView view={view} send={send} onParent={() => go('parent')} />}
+      {page === 'parent' && <ParentView view={view} send={send} />}
+      {menuOpen && (
+        <Menu onClose={() => setMenuOpen(false)}>
+          <button type="button" onClick={() => go('chat')}>
+            Chat
+          </button>
+          <button type="button" onClick={() => go('screen')}>
+            Live screen <small>{unlocked ? 'Open' : 'Locked'}</small>
+          </button>
+          <button type="button" onClick={() => go('parent')}>
+            Parent controls
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              if (!confirm('Unpair this phone? You will need a new code from the PC.')) return;
+              send({ type: 'forget_device' });
+              clearToken();
+              setPaired(false);
+              setMenuOpen(false);
+            }}
+          >
+            Unpair this phone
+          </button>
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+function Header({ left, right }: { left?: ReactNode; right?: ReactNode }) {
+  return (
+    <header className="header">
+      <div className="side">{left}</div>
+      <div className="identity">
+        <img src="/logo.svg" alt="" width="64" height="64" />
+        <div className="name">
           <h1>Kosher Bot</h1>
           <p>for Grok Bot</p>
         </div>
-        <span className="status-pill">
-          {state.connected ? state.status?.mode ?? '…' : 'offline'}
-        </span>
-      </header>
-
-      <div className="tabs">
-        <button
-          type="button"
-          className={`tab ${tab === 'chat' ? 'active' : ''}`}
-          onClick={() => setTab('chat')}
-        >
-          Chat
-        </button>
-        <button
-          type="button"
-          className={`tab ${tab === 'stream' ? 'active' : ''}`}
-          onClick={() => setTab('stream')}
-        >
-          Stream
-        </button>
-        <button
-          type="button"
-          className={`tab ${tab === 'admin' ? 'active' : ''}`}
-          onClick={() => setTab('admin')}
-        >
-          Admin
-        </button>
       </div>
-
-      {tab === 'chat' && (
-        <>
-          <div className="chat">
-            {(state.chat?.messages ?? []).map((m) => (
-              <MessageBubble key={m.id} message={m} onChoice={onChoice} />
-            ))}
-            {!state.chat?.messages?.length && (
-              <p className="muted">Waiting for safe messages from the host…</p>
-            )}
-          </div>
-          <div className="input-bar">
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Message"
-              onKeyDown={(e) => e.key === 'Enter' && onSend()}
-            />
-            <button type="button" onClick={onSend}>
-              Send
-            </button>
-          </div>
-        </>
-      )}
-
-      {tab === 'stream' && (
-        <div className="stream-view">
-          {state.streamFrame ? (
-            <img
-              src={`data:${state.streamFrame.mimeType};base64,${state.streamFrame.dataBase64}`}
-              alt="Filtered live screen"
-            />
-          ) : (
-            <p className="muted">Stream activates for sign-in, vault, and unsupported UI.</p>
-          )}
-        </div>
-      )}
-
-      {tab === 'admin' && (
-        <AdminScreen
-          adminPin={adminPin}
-          setAdminPin={setAdminPin}
-          blocklist={blocklist}
-          setBlocklist={setBlocklist}
-          role={state.role}
-          onUnlock={() => send({ type: 'admin_pin', pin: adminPin })}
-          onSaveBlocklist={() =>
-            send({
-              type: 'blocklist_update',
-              entries: blocklist.split('\n').map((l) => l.trim()).filter(Boolean),
-            })
-          }
-          onLogout={() => {
-            storeToken(null);
-            location.reload();
-          }}
-        />
-      )}
-    </div>
+      <div className="side">{right}</div>
+    </header>
   );
 }
 
-function MessageBubble({
-  message,
-  onChoice,
-}: {
-  message: ChatMessage;
-  onChoice: (id: string) => void;
-}) {
+function Menu({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
-    <div
-      className={`bubble ${message.role === 'user' ? 'user' : 'assistant'} ${
-        message.blocked ? 'blocked' : ''
-      }`}
-    >
-      {message.text}
-      {message.choices && (
-        <div className="choices">
-          {message.choices.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="choice"
-              disabled={!c.safe}
-              onClick={() => onChoice(c.id)}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PairingScreen({
-  pairCode,
-  setPairCode,
-  onPair,
-}: {
-  pairCode: string;
-  setPairCode: (v: string) => void;
-  onPair: () => void;
-}) {
-  return (
-    <p className="pairing">
-      <span className="muted">
-        Enter the 6-digit pairing code shown on your Kosher Bot home PC (or in demo mode, use the
-        code from the terminal).
-      </span>
-      <input
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        placeholder="Pairing code"
-        value={pairCode}
-        onChange={(e) => setPairCode(e.target.value)}
-      />
-      <button type="button" className="primary" onClick={onPair}>
-        Pair securely
-      </button>
-    </p>
-  );
-}
-
-function AdminScreen({
-  adminPin,
-  setAdminPin,
-  blocklist,
-  setBlocklist,
-  role,
-  onUnlock,
-  onSaveBlocklist,
-  onLogout,
-}: {
-  adminPin: string;
-  setAdminPin: (v: string) => void;
-  blocklist: string;
-  setBlocklist: (v: string) => void;
-  role: 'user' | 'admin';
-  onUnlock: () => void;
-  onSaveBlocklist: () => void;
-  onLogout: () => void;
-}) {
-  return (
-    <div className="admin">
-      <p className="muted">Parent / admin mode requires the PIN set on the host.</p>
-      <input
-        type="password"
-        inputMode="numeric"
-        placeholder="Admin PIN"
-        value={adminPin}
-        onChange={(e) => setAdminPin(e.target.value)}
-      />
-      <button type="button" className="primary" onClick={onUnlock}>
-        Unlock
-      </button>
-      {role === 'admin' && (
-        <>
-          <h3>Blocked keywords (one per line)</h3>
-          <textarea
-            rows={8}
-            value={blocklist}
-            onChange={(e) => setBlocklist(e.target.value)}
-            placeholder="murder&#10;porn"
-          />
-          <button type="button" className="primary" onClick={onSaveBlocklist}>
-            Save blocklist
-          </button>
-        </>
-      )}
-      <button type="button" style={{ marginTop: 16 }} onClick={onLogout}>
-        Forget this device
-      </button>
+    <div className="scrim" onClick={onClose}>
+      <nav className="menu" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
+        {children}
+      </nav>
     </div>
   );
 }
