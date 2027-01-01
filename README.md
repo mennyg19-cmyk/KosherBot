@@ -1,39 +1,44 @@
 # Kosher Bot
 
-Self-hosted, **fail-closed** filtering layer that lets you use Android assistant apps (first target: **Grok Bot**, `ai.x.grok.bot`) from an **iPhone PWA**, without crude, sexual, violent, or profane content reaching the screen.
+Use an Android assistant app (first: **Grok Bot**) from an iPhone, with crude, sexual, violent and
+profane content filtered out. A PC at home runs the real app. The phone sees only what passes the
+filter there, and anything that cannot be checked stays hidden.
 
-## What’s in the repo
+This is an independent project. It is not made by or affiliated with xAI.
 
-| Path | Purpose |
-|------|---------|
-| [apps/pwa](apps/pwa) | Installable iPhone web app (Chat + Stream + Admin) |
-| [packages/host](packages/host) | Home PC service (pairing, WebSocket, demo/live) |
-| [packages/filter](packages/filter) | Keyword, moderation, image safety pipeline |
-| [profiles](profiles) | Grok Bot + generic stream profiles |
-| [scripts/bootstrap.sh](scripts/bootstrap.sh) | Ubuntu one-line install |
-| [docs](docs) | Setup, security, adding apps |
+| Path | What it is |
+|------|------------|
+| [apps/pwa](apps/pwa) | The iPhone web app |
+| [packages/host](packages/host) | The service on the home PC |
+| [packages/filter](packages/filter) | Text and picture checks |
+| [profiles](profiles) | How to read each Android app |
+| [scripts/bootstrap.sh](scripts/bootstrap.sh) | Ubuntu installer |
 
-## Quick demo (no emulator)
+## Try the demo
+
+Needs Node 22.12 or newer. No emulator is needed.
 
 ```bash
-npm install
+sudo apt install tesseract-ocr unzip
+npm ci --ignore-scripts
 npm run build
+npm run fetch-models
 npm run demo
 ```
 
-Open `http://127.0.0.1:8787`, pair with the **6-digit code** printed in the terminal, try Chat (fixture includes a blocked “Murder mystery” choice).
+Open `http://127.0.0.1:8787`. The pairing code and parent PIN are printed in the terminal and are
+new each time.
 
-## Production path
+## Use it for real
 
-1. Run [docs/SETUP.md](docs/SETUP.md) on an Ubuntu LTS PC with KVM.
-2. Install Grok Bot in a Play Store emulator image yourself via **Stream**.
-3. Reach the host over **Cloudflare Tunnel** or **Tailscale** (outbound-only).
-4. Change the default admin PIN (`0000`).
+Follow [docs/SETUP.md](docs/SETUP.md). Read [docs/SECURITY.md](docs/SECURITY.md) first: the home PC
+stays signed in to your real accounts, so it matters who can touch it.
 
-## Security
+## More
 
-Public repo — **never commit secrets**. See [docs/SECURITY.md](docs/SECURITY.md).
+- [How it works](docs/ARCHITECTURE.md)
+- [Security review and what is still untested](docs/REPORT.md)
+- [Adding another app](docs/ADD_APP.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-## Status
-
-See [docs/REPORT.md](docs/REPORT.md) for verification scope and hardware-only testing.
+This repository is public. Never commit keys, tokens, PINs or screenshots of real chats.

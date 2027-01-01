@@ -1,41 +1,58 @@
-# Security notes
+# Security
 
-## Threat model (practical)
+## What matters most
 
-Kosher Bot assumes:
+The emulator stays signed in to your Google and assistant accounts. **Whoever controls the home PC
+controls those accounts, and can see everything unfiltered.** Keep it locked away, give nobody else
+a login, and install nothing else on it.
 
-- The **home PC is physically controlled** by the family (locked room / cabinet).
-- The PC stays **signed in** to Google and the assistant app by design.
-- The iPhone is the child’s or student’s daily device.
+Kosher Bot protects against bad content reaching the phone, strangers reaching the PC, and someone
+with a paired phone trying to get around the filter. It does not protect against someone sitting at
+the PC.
 
-Kosher Bot **reduces risk of inappropriate content on the phone**; it does **not** turn the home PC into a high-assurance vault against a determined adult attacker.
+## Who can connect
 
-## Network
+- The host listens only on the PC itself. Phones come in through a tunnel the PC opens outwards.
+- Pairing codes appear only on the PC. Each works once, for 5 minutes, and dies after 5 wrong tries.
+- Each phone gets its own random key, sent in the first message and never in an address. The PC
+  keeps only a hash. Keys are replaced regularly and expire.
+- Removing a phone cuts it off at once.
+- Requests from other websites are refused, both for pairing and for the live connection.
 
-- **No inbound firewall rules** required: tunnels (Cloudflare, Tailscale) are **outbound-only** from the PC.
-- Pairing uses a **short-lived 6-digit code**; successful pairing issues a **random session token** stored on the phone.
-- WebSocket connections **require** a valid session token (query param). Unauthenticated sockets do not receive chat data.
-- **Rate limiting** on HTTP routes reduces brute force on pairing.
+## The parent PIN
 
-## Secrets
+- There is no default. The host will not start until one is set.
+- It is stored with scrypt. Wrong tries bring longer and longer lockouts that survive a restart.
+- Parent access lasts 10 minutes, on that phone only.
+- The built-in word list cannot be shortened from a phone.
 
-- **Never commit** API keys, tunnel tokens, or pairing secrets to this public repo.
-- Optional moderation API keys live in **environment variables** on the host only.
-- Default admin PIN is `0000` — **change it** before production use.
+## What is kept
 
-## Approvals and sign-in
+| Where | What |
+|-------|------|
+| PC, readable only by the service | PIN hash, phone names and key hashes, your extra words |
+| PC, in memory | When something was blocked and which check caught it. Never the text |
+| iPhone | The phone's key. Messages and pictures are never saved |
+| Inside the emulator | Your accounts and chats, as on any Android phone |
 
-- The system **does not** auto-accept OAuth, payment, vault, or permission dialogs.
-- Users must use **Stream** view and tap themselves.
+There is no service worker, so nothing is cached for offline use.
 
-## Filter philosophy (fail closed)
+## On the PC
 
-If keyword, moderation, OCR, or image checks **error or time out**, content is **hidden or blurred**, not shown.
+- The services run as `kosherbot`, which cannot log in or change the program.
+- The host cannot reach the internet unless you set up a moderation service.
+- Only `kosherbot` may talk to the emulator's control ports.
+- The firewall refuses incoming connections. Tailscale adds its own rule for your Tailscale network,
+  so limit who is in it.
+- Downloads have pinned versions and checksums, except for these: Ubuntu packages, Tailscale
+  (checked by signing key), and Android packages (fetched from Google by its own installer, without
+  root).
 
-## Helper access
+## If something goes wrong
 
-Remote helpers (install tech) should use **Tailscale SSH** with the **owner’s explicit consent** in the Tailscale admin console — not shared passwords in chat.
+- **Phone lost:** `kosher revoke ID`, and change the PIN if it may have been seen.
+- **PC stolen or touched by someone you do not trust:** from another device, sign out all sessions
+  for Google and the assistant app and change both passwords.
+- **Tunnel token leaked:** rotate it in the Cloudflare dashboard.
 
-## Logs
-
-Filter logs on the host store **redacted snippets** only. Full message text is not retained by default.
+Please report security problems privately through GitHub's security advisories, not public issues.

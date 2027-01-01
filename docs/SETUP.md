@@ -1,131 +1,103 @@
-# Kosher Bot setup (non-technical guide)
+# Setup
 
-Kosher Bot lets you use the **Grok Bot** Android app from your **iPhone** through a **safe, filtered** web app you install on your Home Screen. A small computer at home runs the real Android app; your phone never talks to Google or xAI directly.
+You need a PC you can leave on at home, an iPhone, and a little comfort with typing commands.
 
-## What you need
+**The PC:** Intel or AMD, made in the last ten years or so, with 16 GB of memory and a 128 GB SSD.
+Use it for nothing else, give nobody else an account on it, and keep it somewhere locked.
 
-### Best option: old Windows PC (~$0 if you already have one)
+## 1. Turn on virtualization
 
-- Intel i3/i5 (or similar), **8–16 GB RAM**, **128–256 GB SSD**
-- **Virtualization** enabled in BIOS (see below)
-- **Wired Ethernet** to your router (Wi‑Fi works but Ethernet is more reliable)
+In the BIOS, turn on **Intel VT-x** or **AMD-V** (sometimes called SVM). In Windows you can check
+under Task Manager → Performance → CPU → Virtualization.
 
-### Backup option: Raspberry Pi + old Android phone
+## 2. Install Ubuntu
 
-- Raspberry Pi 4/5 with Ubuntu, plus an Android **9+** phone running the app
-- Uses **stream-only** mode (no native chat rebuild). Slower but cheaper.
+Install **Ubuntu 24.04** from [ubuntu.com](https://ubuntu.com/download/desktop). This erases the
+PC. Turn on disk encryption if you can type its password after a power cut. Choose a strong login
+password.
 
-You also need:
-
-- An **iPhone** with Safari (for “Add to Home Screen”)
-- A **Google account** you trust on the home PC only (you sign in yourself; Kosher Bot never stores your password)
-
-## Part 1 — Check virtualization (Windows, before Ubuntu)
-
-1. Open **Task Manager** → **Performance** → **CPU**.
-2. Look for **Virtualization: Enabled**.
-3. If it says **Disabled**, restart into BIOS/UEFI and enable **Intel VT-x** or **AMD-V**, then save.
-
-## Part 2 — Install Ubuntu from Windows
-
-1. Download **Ubuntu LTS** (24.04 or 22.04) from [ubuntu.com](https://ubuntu.com/download/desktop).
-2. Use **Rufus** to write the ISO to a USB stick (8 GB+).
-3. Boot the PC from USB → **Install Ubuntu** → erase disk (only on the dedicated PC!).
-4. Create your user password. Enable **install updates** when asked.
-5. Log in and connect **Ethernet**.
-
-## Part 3 — One bootstrap command
-
-Open **Terminal** on Ubuntu and run (replace the URL with this repository’s `main` branch raw script when published):
+## 3. Install Kosher Bot
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mennyg19-cmyk/KosherBot/main/scripts/bootstrap.sh | bash
+sudo apt install git
+git clone https://github.com/mennyg19-cmyk/KosherBot.git
+cd KosherBot
+sudo ./scripts/bootstrap.sh
 ```
 
-Or, if you already cloned the repo:
+It asks you to choose a **parent PIN** of 6 to 12 digits and to accept Google's Android terms.
+There is no default PIN. Keep it from whoever the filter is for.
+
+## 4. Let the phone reach the PC
+
+Nothing on your router needs to change. Pick one:
+
+**Tailscale (recommended).** Only phones signed in to your Tailscale network can even see the PC.
+Install the Tailscale app on the iPhone too.
 
 ```bash
-cd ~/kosher-bot && ./scripts/bootstrap.sh
+sudo ./scripts/bootstrap.sh --tailscale
 ```
 
-This installs:
-
-- Android platform tools (`adb`, `scrcpy`)
-- KVM / emulator prerequisites
-- Node.js and the **Kosher Bot host service**
-- A background service on port **8787**
-
-When it finishes, get a **pairing code**:
+**Cloudflare.** Works without an app on the phone, but the address is on the public internet, so
+pairing is all that protects it. You need your own domain on Cloudflare. In its dashboard create a
+tunnel whose service is `http://127.0.0.1:8787`, then:
 
 ```bash
-curl -s http://127.0.0.1:8787/api/pairing
+sudo ./scripts/bootstrap.sh --cloudflare
 ```
 
-Write down the **6-digit code**.
+Do not use `tailscale funnel` or a temporary `trycloudflare.com` address.
 
-## Part 4 — Reach your PC from the iPhone (no router changes)
+## 5. Pair the iPhone
 
-Pick **one** free outbound tunnel (install on the Ubuntu PC):
+1. Open the address in Safari, then Share → **Add to Home Screen**.
+2. Open **Kosher Bot** from the Home Screen. Pair there, not in Safari: the two do not share a
+   login.
+3. On the PC run `kosher pair` and type the code into the phone. It works once, for 5 minutes.
 
-**Cloudflare Tunnel (quick test):**
+## 6. Install the assistant app
+
+1. On the phone: menu → **Parent controls** → PIN → **Open live screen**.
+2. Open the Play Store, sign in to Google, and install **Grok Bot**.
+3. Open it and sign in.
+
+You do all the signing in. Kosher Bot never does, and never stores those passwords. If a sign-in
+opens in a browser it needs the parent PIN again, because browsers stay locked.
+
+## 7. Check the profile
+
+The names in `profiles/grok-bot.yaml` are placeholders until someone checks them against the real
+app. Until then the chat may stay empty and the live screen may open more often than it should.
+Follow [ADD_APP.md](ADD_APP.md), then run the installer again.
+
+## Everyday commands
+
+| Command | Does |
+|---------|------|
+| `kosher pair` | Shows a code to add a phone |
+| `kosher devices` | Lists paired phones |
+| `kosher revoke ID` | Removes a phone at once |
+| `kosher set-pin` | Changes the parent PIN |
+| `kosher reset-lockout` | Clears a lockout after wrong PINs |
+| `sudo systemctl status kosher-host kosher-emulator` | Shows whether it is running |
+
+Settings are in `/etc/kosher-bot/host.env`. After changing them, or to update Kosher Bot, run:
 
 ```bash
-sudo apt install cloudflared
-cloudflared tunnel --url http://127.0.0.1:8787
+git pull
+sudo ./scripts/bootstrap.sh
 ```
 
-Copy the `https://….trycloudflare.com` URL.
+## Letting someone help remotely
 
-**Tailscale (nice for families):**
+Off unless you turn it on. Ask the helper for their **public** SSH key, save it as `helper.pub`, and
+share this PC with them in the Tailscale admin console.
 
 ```bash
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up
-tailscale serve --bg --https=443 http://127.0.0.1:8787
+sudo ./scripts/bootstrap.sh --helper-ssh helper.pub
+sudo ./scripts/bootstrap.sh --remove-helper-ssh     # when they are done
 ```
 
-Open the HTTPS URL Tailscale shows on your iPhone (with Tailscale app installed).
-
-## Part 5 — Pair the iPhone
-
-1. On iPhone Safari, open your tunnel URL.
-2. Enter the **pairing code** from the PC.
-3. Tap **Add to Home Screen** → name it **Kosher Bot**.
-
-## Part 6 — Install Grok Bot (you do this, not automation)
-
-1. On the Ubuntu PC, create an Android emulator with a **Google Play** system image (Android Studio or `avdmanager`).
-2. Start the emulator (KVM accelerated).
-3. On the iPhone, open Kosher Bot → **Stream** tab.
-4. Sign in to **Google Play** and install **Grok Bot** (`ai.x.grok.bot`) yourself.
-5. Sign in to Grok inside the app yourself.
-
-Kosher Bot **never** auto-taps approvals, vault prompts, or sign-in buttons.
-
-## Part 7 — Parent / admin PIN
-
-On first boot the host uses PIN **`0000`** unless you set:
-
-```bash
-export KOSHER_ADMIN_PIN='your-pin'
-```
-
-Add that to `~/.config/systemd/user/kosher-host.service` under `[Service]`, then:
-
-```bash
-systemctl --user daemon-reload && systemctl --user restart kosher-host
-```
-
-Use **Admin** in the PWA to edit blocked words and view **redacted** filter logs.
-
-## Demo mode (no emulator)
-
-On a laptop for testing:
-
-```bash
-cd kosher-bot && npm install && npm run build && npm run demo
-```
-
-Open `http://127.0.0.1:8787`, pair with the printed code.
-
-See [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) and [SECURITY.md](./SECURITY.md).
+They get an account without `sudo` that cannot reach the emulator. This turns off SSH passwords for
+everyone on the PC. Do not give them `sudo` unless you would trust them with your accounts.

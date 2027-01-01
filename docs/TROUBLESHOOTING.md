@@ -1,41 +1,25 @@
 # Troubleshooting
 
-## Pairing code does not work
+Start here:
 
-- Codes expire after **10 minutes**. Run `curl -s http://127.0.0.1:8787/api/pairing` on the PC for a fresh code.
-- Each successful pair invalidates the old code.
-- Ensure phone and PC clocks are roughly correct (automatic time on both).
+```bash
+sudo systemctl status kosher-host kosher-emulator
+sudo journalctl -u kosher-host -u kosher-emulator -n 50
+```
 
-## iPhone shows “offline”
-
-- Tunnel URL must be **HTTPS** (Cloudflare / Tailscale Serve).
-- Check host: `curl -s http://127.0.0.1:8787/health`
-- Restart: `systemctl --user restart kosher-host`
-
-## Emulator not visible in Stream
-
-- Verify `adb devices` lists the emulator.
-- Install `scrcpy` and test: `scrcpy --no-audio`
-- Live capture pipeline is configured in `packages/host/src/emulator-bridge.ts` (see host logs).
-
-## Chat view empty but Stream works
-
-- UI selectors in `profiles/grok-bot.yaml` may not match your app version.
-- Use **generic-stream** profile temporarily.
-- Capture a new `uiautomator dump` and update selectors.
-
-## Everything blocked / “safety check unavailable”
-
-- Fail-closed mode hides content when moderation HTTP is misconfigured.
-- Remove invalid `KOSHER_MODERATION_*` env vars or supply valid keys.
-- Check Admin → filter logs (redacted).
-
-## KVM / emulator slow
-
-- Confirm virtualization in BIOS.
-- Add user to `kvm` group: `sudo usermod -aG kvm $USER` (log out/in).
-
-## PWA won’t install
-
-- Use **Safari** → Share → **Add to Home Screen**.
-- `manifest` icons require PNG; run `npm run build` in `apps/pwa` (generates icons).
+| What you see | What to do |
+|--------------|------------|
+| `No parent PIN is set` | `kosher set-pin`, then `sudo systemctl start kosher-host` |
+| `{"error":"wrong_host"}` in the browser | The PC does not know this address: `kosher set-url https://your.address` |
+| The pairing code fails | Get a new one with `kosher pair`. Codes last 5 minutes and work once |
+| Paired in Safari, but the Home Screen app asks again | They do not share a login. Pair in the Home Screen app |
+| "Connecting to your home PC…" stays | Check that the PC is on and the tunnel is up: `tailscale status` or `systemctl status kosher-tunnel` |
+| "Too many wrong tries" | Wait, or run `kosher reset-lockout` on the PC |
+| "Waiting for the app at home to start" | The emulator is down or still starting. Look at `kosher-emulator` |
+| The emulator will not start | `ls /dev/kvm`. If it is missing, turn on virtualization in the BIOS |
+| The chat is empty, or the live screen keeps opening | The profile does not match the app version. See [ADD_APP.md](ADD_APP.md) |
+| Every picture is hidden "because the picture safety check is not working" | Run the installer again. It fetches the image models |
+| Everything in the chat is hidden | A moderation service is set but not answering. Check `/etc/kosher-bot/host.env` |
+| Something harmless is hidden | The filter prefers hiding too much. Built-in words cannot be turned off from a phone |
+| Something bad got through | Add the word in Parent controls, and report it privately without a screenshot |
+| Hebrew cannot be typed | Not supported yet. Reading Hebrew works |
