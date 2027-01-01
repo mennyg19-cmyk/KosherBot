@@ -1,0 +1,33 @@
+{
+  "name": "@kosher-bot/host",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "kosher-host": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/cli.js",
+    "start:demo": "KOSHER_MODE=demo node dist/cli.js",
+    "test": "vitest run --dir src"
+  },
+  "dependencies": {
+    "@kosher-bot/filter": "*",
+    "@kosher-bot/shared": "*",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
+    "fastify": "^5.12.10",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  }
+}

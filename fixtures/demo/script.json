@@ -1,0 +1,36 @@
+{
+  "messages": [
+    { "role": "user", "text": "Help me plan Sunday dinner for eight." },
+    {
+      "role": "assistant",
+      "text": "Happy to help. A roast chicken with two sides feeds eight comfortably, and most of it can be made ahead.\n\nWhat should we do first?",
+      "choices": ["Build the menu", "Add it to my calendar", "Murder mystery theme"]
+    }
+  ],
+  "actions": {
+    "Build the menu": {
+      "reply": "Here is a simple plan:\n\n• Roast chicken with lemon and thyme\n• Potato kugel\n• Green beans with garlic\n• Apple cake\n\nThe kugel and cake can both be baked on Friday."
+    },
+    "Add it to my calendar": { "screen": "approval" }
+  },
+  "screens": {
+    "approval": {
+      "nodes": [
+        { "text": "Approve this action?", "bounds": [90, 700, 900, 80] },
+        { "text": "Approve", "bounds": [90, 1280, 900, 140], "closes": "Done. Dinner is on your calendar for Sunday at 6:30 PM." },
+        { "text": "Not now", "bounds": [90, 1470, 900, 140], "closes": "No problem, I left your calendar alone." }
+      ]
+    },
+    "sign-in": {
+      "package": "com.google.android.gms",
+      "nodes": [
+        { "text": "Sign in", "bounds": [90, 460, 900, 80] },
+        { "text": "Continue", "bounds": [90, 980, 900, 140], "closes": "You are signed in." }
+      ]
+    },
+    "blocked-text": {
+      "nodes": [{ "text": "Tickets are on sale now", "bounds": [90, 820, 900, 60] }]
+    }
+  },
+  "defaultReply": "This is the demo, so I can only give a canned answer. With the real app running, your message would go to the assistant."
+}
